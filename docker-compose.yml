@@ -30,7 +30,10 @@ x-servicio: &servicio
     ORIGENES_CORS: ${ORIGENES_CORS:-}
     EXIGIR_HTTPS: ${EXIGIR_HTTPS:-false}
     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-    FATI_MODELO: ${FATI_MODELO:-claude-opus-5-5}
+    FATI_MODELO: ${FATI_MODELO:-}
+    FATI_PROVEEDOR: ${FATI_PROVEEDOR:-}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     # Dentro de la red de Docker cada servicio se alcanza por su nombre.
     URL_AUTH: http://auth:3001
     URL_SALUD: http://salud:3002
