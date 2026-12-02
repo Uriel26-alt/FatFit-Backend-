@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { createHash, timingSafeEqual } from 'crypto';
 
 export type Rol = 'usuario' | 'profesionista' | 'admin';
 export const ROLES: Rol[] = ['usuario', 'profesionista', 'admin'];
@@ -32,6 +33,10 @@ export const UsuarioActual = createParamDecorator((_: unknown, ctx: ExecutionCon
 /** JWT de la petición, para reenviarlo a otro microservicio. */
 export const TokenActual = createParamDecorator((_: unknown, ctx: ExecutionContext): string => ctx.switchToHttp().getRequest().token);
 
+/** Compara en tiempo constante para que la respuesta no delate cuánto de la clave se acertó. */
+const huella = (s: string) => createHash('sha256').update(s).digest();
+const mismaClave = (recibida: string, esperada: string) => timingSafeEqual(huella(recibida), huella(esperada));
+
 /**
  * Guardia global: todas las rutas piden un JWT válido salvo las marcadas con
  * @Publico() o @Interno(). Cada servicio valida el token por su cuenta con el
@@ -51,7 +56,7 @@ export class AutenticacionGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest();
     if (meta<boolean>(INTERNO)) {
       const clave = process.env.CLAVE_INTERNA;
-      if (clave && req.headers['x-clave-interna'] === clave) return true;
+      if (clave && mismaClave(String(req.headers['x-clave-interna'] ?? ''), clave)) return true;
       throw new ForbiddenException('Ruta reservada para los microservicios.');
     }
 

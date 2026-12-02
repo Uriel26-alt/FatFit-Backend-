@@ -1,4 +1,5 @@
-import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { REGEX_FECHA } from '@app/comun';
 import { CONDICIONES, NIVELES, OBJETIVOS, SEXOS } from './motor/calculos';
 import type { Condicion, NivelActividad, Objetivo, Sexo } from './motor/calculos';
@@ -87,4 +88,43 @@ export class RegistrarPesoDto {
   /** Día de la medición (AAAA-MM-DD). Por omisión, hoy. Solo hay una por día: si existe, se reemplaza. */
   @IsOptional() @Matches(REGEX_FECHA)
   fecha?: string;
+}
+
+// ---------- Rutas internas (las llama el servicio de profesionistas) ----------
+
+export const TEMAS = ['alimentacion', 'ejercicio', 'habitos'] as const;
+export type Tema = (typeof TEMAS)[number];
+
+export class AjustarMetaDto {
+  /** Kilocalorías diarias; null devuelve la meta al motor de reglas. */
+  @ValidateIf((_, v) => v !== null) @IsInt() @Min(800) @Max(6000)
+  meta: number | null;
+
+  @IsUUID()
+  profesionistaId: string;
+}
+
+export class FirmaDto {
+  @IsString() @Length(2, 80)
+  nombre: string;
+
+  @IsString() @Length(2, 40)
+  especialidad: string;
+
+  @IsString() @MaxLength(40)
+  cedula: string;
+}
+
+export class RecomendarDto {
+  @IsIn(TEMAS)
+  tema: Tema;
+
+  @IsString() @Length(10, 2000)
+  texto: string;
+
+  @IsUUID()
+  autorId: string;
+
+  @ValidateNested() @Type(() => FirmaDto)
+  firma: FirmaDto;
 }

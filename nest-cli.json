@@ -73,6 +73,15 @@
         "tsConfigPath": "apps/fati/tsconfig.app.json"
       }
     },
+    "profesionistas": {
+      "type": "application",
+      "root": "apps/profesionistas",
+      "entryFile": "main",
+      "sourceRoot": "apps/profesionistas/src",
+      "compilerOptions": {
+        "tsConfigPath": "apps/profesionistas/tsconfig.app.json"
+      }
+    },
     "comun": {
       "type": "library",
       "root": "libs/comun",

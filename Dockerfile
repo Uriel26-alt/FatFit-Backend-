@@ -1,6 +1,6 @@
 # Una sola imagen para todo el backend. Cada contenedor decide qué servicio ejecuta:
 #   node dist/apps/auth/main.js      un microservicio (así lo usa docker-compose.yml)
-#   node scripts/todos.js            los seis juntos (plataformas de un solo servicio)
+#   node scripts/todos.js            todos juntos (plataformas de un solo servicio)
 
 FROM node:20-alpine AS compilacion
 WORKDIR /app

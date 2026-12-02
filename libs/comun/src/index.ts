@@ -5,3 +5,5 @@ export * from './cliente-servicios';
 export * from './base-datos';
 export * from './arranque';
 export * from './fechas';
+export * from './cifrado';
+export * from './cifrar-pendientes';

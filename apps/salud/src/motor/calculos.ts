@@ -109,8 +109,13 @@ export function requiereBajoImpacto(p: Pick<PerfilFisico, 'pesoKg' | 'alturaCm' 
   return p.condiciones.length > 0 || imc(p.pesoKg, p.alturaCm) >= 35;
 }
 
-export function resumen(p: PerfilFisico) {
-  const meta = metaCalorica(p);
+/**
+ * @param metaProfesional Meta que fijó el profesionista asignado. Sustituye a la
+ * calculada, pero nunca queda por debajo del mínimo seguro.
+ */
+export function resumen(p: PerfilFisico, metaProfesional: number | null = null) {
+  const minimoSeguro = MINIMO_SEGURO[p.sexo];
+  const meta = metaProfesional === null ? metaCalorica(p) : Math.max(Math.round(metaProfesional), minimoSeguro);
   const gasto = redondear10(gastoDiario(p));
   const valorImc = imc(p.pesoKg, p.alturaCm);
   return {
@@ -119,11 +124,13 @@ export function resumen(p: PerfilFisico) {
     gastoBasal: redondear10(gastoBasal(p)),
     gastoDiario: gasto,
     meta,
-    minimoSeguro: MINIMO_SEGURO[p.sexo],
+    minimoSeguro,
     deficit: Math.max(0, gasto - meta),
     macros: metaMacros(meta, p),
     ritmo: ritmoSeguro(p.pesoKg),
     consultaMedica: requiereConsultaMedica(p),
     bajoImpacto: requiereBajoImpacto(p),
+    /** true cuando la meta la ajustó un profesionista y no el motor de reglas. */
+    metaDeProfesionista: metaProfesional !== null,
   };
 }

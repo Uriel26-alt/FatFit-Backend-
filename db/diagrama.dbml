@@ -3,7 +3,7 @@
 
 Project FatFit {
   database_type: 'PostgreSQL'
-  Note: 'Base fatfit: un esquema por microservicio. No hay llaves foráneas entre esquemas; el vínculo es usuario_id (id de auth.usuarios que viaja en el JWT).'
+  Note: 'Base fatfit: un esquema por microservicio. No hay llaves foráneas entre esquemas; el vínculo es usuario_id (id de auth.usuarios que viaja en el JWT). Las columnas marcadas «cifrado» son text con el valor cifrado por el servicio (AES-256-GCM).'
 }
 
 // ===================== auth =====================
@@ -49,35 +49,29 @@ Table auth.tokens {
 
 Table salud.perfiles_salud {
   usuario_id uuid [pk, note: 'id de auth.usuarios (sin FK entre esquemas)']
-  edad smallint [note: '14 a 100']
-  sexo text [note: 'mujer | hombre']
-  altura_cm "numeric(4,1)" [note: '100 a 250']
-  peso_inicial_kg "numeric(4,1)" [note: '30 a 300']
-  nivel_actividad text [note: 'sedentario | ligero | moderado | activo | muyActivo']
-  objetivo text [note: 'bajar | mantener | ganar']
+  edad text [note: 'cifrado · 14 a 100']
+  sexo text [note: 'cifrado · mujer | hombre']
+  altura_cm text [note: 'cifrado · 100 a 250']
+  peso_inicial_kg text [note: 'cifrado · 30 a 300']
+  nivel_actividad text [note: 'cifrado · sedentario | ligero | moderado | activo | muyActivo']
+  objetivo text [note: 'cifrado · bajar | mantener | ganar']
   lugar text [not null, default: 'casa', note: 'casa | casaEquipo | gimnasio | parque']
   minutos smallint [not null, default: 30, note: 'minutos de ejercicio al día (10 a 120)']
-  condicion_otra text [not null, default: '']
-  alimentos "text[]" [not null, note: 'alimentos que más consume']
-  alimento_otro text [not null, default: '']
+  condiciones text [not null, note: 'cifrado · lista JSON: rodilla | lumbar | hipertension | diabetes | cardiopatia | embarazo']
+  condicion_otra text [not null, default: '', note: 'cifrado']
+  alimentos text [not null, note: 'cifrado · lista JSON de alimentos que más consume']
+  alimento_otro text [not null, default: '', note: 'cifrado']
+  meta_profesional text [note: 'cifrado · kcal que fijó el profesionista; null = la calcula el motor']
+  meta_profesional_por uuid [note: 'id del profesionista']
   creado_en timestamptz [not null, default: `now()`]
   actualizado_en timestamptz [not null, default: `now()`]
-}
-
-Table salud.condiciones_salud {
-  usuario_id uuid [not null, ref: > salud.perfiles_salud.usuario_id]
-  condicion text [not null, note: 'rodilla | lumbar | hipertension | diabetes | cardiopatia | embarazo']
-
-  indexes {
-    (usuario_id, condicion) [pk]
-  }
 }
 
 Table salud.mediciones {
   id uuid [pk, default: `gen_random_uuid()`]
   usuario_id uuid [not null, ref: > salud.perfiles_salud.usuario_id]
   fecha date [not null]
-  peso_kg "numeric(4,1)" [not null]
+  peso_kg text [not null, note: 'cifrado · 30 a 300']
   creado_en timestamptz [not null, default: `now()`]
 
   indexes {
@@ -89,9 +83,11 @@ Table salud.recomendaciones {
   id uuid [pk, default: `gen_random_uuid()`]
   usuario_id uuid [not null, ref: > salud.perfiles_salud.usuario_id]
   origen text [not null, note: 'reglas | fati | profesionista']
-  tipo text [not null, note: 'p. ej. consulta_medica']
-  texto text [not null]
+  tipo text [not null, note: 'reglas: consulta_medica · profesionista: alimentacion | ejercicio | habitos']
+  texto text [not null, note: 'cifrado']
   vigente boolean [not null, default: true]
+  autor_id uuid [note: 'profesionista que la escribió']
+  firma text [note: 'cifrado · JSON {nombre, especialidad, cedula}']
   creado_en timestamptz [not null, default: `now()`]
 
   indexes {
@@ -120,12 +116,12 @@ Table entrenamiento.ejercicios {
 Table entrenamiento.rutinas {
   id uuid [pk, default: `gen_random_uuid()`]
   usuario_id uuid [not null, note: 'id de auth.usuarios (sin FK entre esquemas)']
-  nombre text [not null]
+  nombre text [not null, note: 'cifrado']
   minutos smallint [not null]
   equipo text [not null]
-  nota text [not null]
+  nota text [not null, note: 'cifrado']
   sesiones_semana smallint [not null]
-  parametros jsonb [not null, note: 'datos del perfil con los que se generó']
+  parametros text [not null, note: 'cifrado · JSON con los datos del perfil con los que se generó']
   activa boolean [not null, default: true]
   creado_en timestamptz [not null, default: `now()`]
 
@@ -184,14 +180,14 @@ Table nutricion.registros_comida {
   usuario_id uuid [not null, note: 'id de auth.usuarios (sin FK entre esquemas)']
   fecha date [not null]
   tiempo text [not null, note: 'desayuno | comida | cena | colacion']
-  alimento_id uuid [ref: > nutricion.alimentos.id]
-  cantidad "numeric(5,2)" [not null, default: 1, note: 'número de porciones']
-  nombre text [not null, note: 'copia del catálogo al registrar']
-  porcion text [not null]
-  kcal "numeric(7,1)" [not null]
-  proteina_g "numeric(6,1)" [not null]
-  carbos_g "numeric(6,1)" [not null]
-  grasa_g "numeric(6,1)" [not null]
+  alimento_id text [note: 'cifrado · id en nutricion.alimentos (sin FK)']
+  cantidad text [not null, note: 'cifrado · número de porciones']
+  nombre text [not null, note: 'cifrado · copia del catálogo al registrar']
+  porcion text [not null, note: 'cifrado']
+  kcal text [not null, note: 'cifrado']
+  proteina_g text [not null, note: 'cifrado']
+  carbos_g text [not null, note: 'cifrado']
+  grasa_g text [not null, note: 'cifrado']
   creado_en timestamptz [not null, default: `now()`]
 
   indexes {
@@ -243,7 +239,7 @@ Table fati.mensajes {
   id uuid [pk, default: `gen_random_uuid()`]
   usuario_id uuid [not null, note: 'id de auth.usuarios (sin FK entre esquemas)']
   de text [not null, note: 'usuario | fati']
-  texto text [not null]
+  texto text [not null, note: 'cifrado']
   basado_en_calculos boolean [not null, default: false]
   origen text [not null, default: 'usuario', note: 'usuario | llm | reglas | sistema']
   creado_en timestamptz [not null, default: `now()`]
@@ -260,6 +256,72 @@ Table fati.configuracion {
   actualizado_en timestamptz [not null, default: `now()`]
 }
 
+// ===================== profesionistas =====================
+
+Table profesionistas.perfiles {
+  usuario_id uuid [pk, note: 'id de auth.usuarios con rol profesionista (sin FK entre esquemas)']
+  especialidad text [note: 'medico | nutriologo | fisioterapeuta | entrenador']
+  cedula text [not null, default: '', note: 'cifrado · cédula profesional o certificación']
+  descripcion text [not null, default: '']
+  estado text [not null, default: 'pendiente', note: 'pendiente | aprobado | rechazado']
+  motivo_rechazo text
+  revisado_por uuid [note: 'administrador que aprobó o rechazó']
+  revisado_en timestamptz
+  creado_en timestamptz [not null, default: `now()`]
+  actualizado_en timestamptz [not null, default: `now()`]
+}
+
+Table profesionistas.documentos {
+  id uuid [pk, default: `gen_random_uuid()`]
+  profesionista_id uuid [not null, ref: > profesionistas.perfiles.usuario_id]
+  tipo text [not null, note: 'cedula | certificacion']
+  nombre_archivo text [not null]
+  tipo_mime text [not null]
+  tamano integer [not null]
+  contenido bytea [not null, note: 'cifrado']
+  subido_en timestamptz [not null, default: `now()`]
+}
+
+Table profesionistas.asignaciones {
+  id uuid [pk, default: `gen_random_uuid()`]
+  profesionista_id uuid [not null, ref: > profesionistas.perfiles.usuario_id]
+  usuario_id uuid [not null, note: 'id de auth.usuarios (sin FK entre esquemas)']
+  permiso_mediciones boolean [not null, default: false]
+  permiso_comidas boolean [not null, default: false]
+  permiso_rutinas boolean [not null, default: false]
+  permiso_fotos boolean [not null, default: false]
+  activa boolean [not null, default: true]
+  creado_en timestamptz [not null, default: `now()`]
+  terminado_en timestamptz
+
+  indexes {
+    usuario_id [unique, note: 'parcial: WHERE activa (un profesionista a la vez)']
+  }
+}
+
+Table profesionistas.mensajes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  asignacion_id uuid [not null, ref: > profesionistas.asignaciones.id]
+  de text [not null, note: 'usuario | profesionista']
+  texto text [not null, note: 'cifrado']
+  leido boolean [not null, default: false, note: 'ya lo vio quien lo recibe']
+  creado_en timestamptz [not null, default: `now()`]
+
+  indexes {
+    (asignacion_id, creado_en)
+  }
+}
+
+Table profesionistas.accesos {
+  id uuid [pk, default: `gen_random_uuid()`]
+  profesionista_id uuid [not null]
+  usuario_id uuid [not null]
+  accion text [not null, note: 'ver_detalle | ajustar_meta | recomendar']
+  creado_en timestamptz [not null, default: `now()`]
+
+  Note: 'Bitácora de accesos de profesionistas a datos de usuarios. Sin datos de salud.'
+}
+
 // ===================== Grupos (un color por microservicio) =====================
 
 TableGroup auth {
@@ -270,7 +332,6 @@ TableGroup auth {
 
 TableGroup salud {
   salud.perfiles_salud
-  salud.condiciones_salud
   salud.mediciones
   salud.recomendaciones
 }
@@ -295,6 +356,14 @@ TableGroup fati {
   fati.configuracion
 }
 
+TableGroup profesionistas {
+  profesionistas.perfiles
+  profesionistas.documentos
+  profesionistas.asignaciones
+  profesionistas.mensajes
+  profesionistas.accesos
+}
+
 // ===================== Relaciones lógicas entre microservicios =====================
 // NO existen como llaves foráneas en la base: cada servicio guarda el usuario_id
 // del JWT. Quita los «//» si quieres que el diagrama dibuje esas líneas.
@@ -306,3 +375,6 @@ TableGroup fati {
 // Ref: fati.suscripciones.usuario_id > auth.usuarios.id
 // Ref: fati.uso_ia.usuario_id > auth.usuarios.id
 // Ref: fati.mensajes.usuario_id > auth.usuarios.id
+// Ref: profesionistas.perfiles.usuario_id - auth.usuarios.id
+// Ref: profesionistas.asignaciones.usuario_id > auth.usuarios.id
+// Ref: salud.recomendaciones.autor_id > profesionistas.perfiles.usuario_id

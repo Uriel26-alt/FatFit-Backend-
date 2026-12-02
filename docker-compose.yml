@@ -2,8 +2,14 @@
 # Solo el gateway queda publicado (puerto 3000); los microservicios y la base
 # viven en la red interna de Docker y no se pueden alcanzar desde fuera.
 #
-# Antes de usarlo fuera de tu máquina, define en .env JWT_SECRETO y CLAVE_INTERNA
+# Con HTTPS (para usarlo fuera de tu máquina), con DOMINIO, EXIGIR_HTTPS=true y
+# ENLACE_GATEWAY=127.0.0.1 en .env:   docker compose --profile https up -d --build
+# Caddy obtiene y renueva solo el certificado; el dominio debe apuntar al servidor
+# y los puertos 80 y 443 estar abiertos.
+#
+# Define en .env JWT_SECRETO, CLAVE_INTERNA y CLAVE_CIFRADO (openssl rand -hex 32)
 # (y POSTGRES_PASSWORD si la base va a quedar en un servidor).
+# CLAVE_CIFRADO protege los datos de salud: guárdala aparte; sin ella no se pueden leer.
 
 x-servicio: &servicio
   build: .
@@ -19,8 +25,10 @@ x-servicio: &servicio
     JWT_SECRETO: ${JWT_SECRETO:?Define JWT_SECRETO en .env}
     JWT_EXPIRA: ${JWT_EXPIRA:-1h}
     CLAVE_INTERNA: ${CLAVE_INTERNA:?Define CLAVE_INTERNA en .env}
+    CLAVE_CIFRADO: ${CLAVE_CIFRADO:?Define CLAVE_CIFRADO en .env (openssl rand -hex 32)}
     URL_PUBLICA: ${URL_PUBLICA:-http://localhost:3000}
     ORIGENES_CORS: ${ORIGENES_CORS:-}
+    EXIGIR_HTTPS: ${EXIGIR_HTTPS:-false}
     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     FATI_MODELO: ${FATI_MODELO:-claude-opus-5-5}
     # Dentro de la red de Docker cada servicio se alcanza por su nombre.
@@ -29,6 +37,7 @@ x-servicio: &servicio
     URL_ENTRENAMIENTO: http://entrenamiento:3003
     URL_NUTRICION: http://nutricion:3004
     URL_FATI: http://fati:3005
+    URL_PROFESIONISTAS: http://profesionistas:3006
 
 services:
   db:
@@ -65,11 +74,34 @@ services:
   fati:
     <<: *servicio
     command: node dist/apps/fati/main.js
+  profesionistas:
+    <<: *servicio
+    command: node dist/apps/profesionistas/main.js
   gateway:
     <<: *servicio
     command: node dist/apps/gateway/main.js
     ports:
-      - "${PUERTO_PUBLICO:-3000}:3000"
+      # Con HTTPS pon ENLACE_GATEWAY=127.0.0.1: desde fuera solo se entra por Caddy.
+      - "${ENLACE_GATEWAY:-0.0.0.0}:${PUERTO_PUBLICO:-3000}:3000"
+
+  # Termina TLS y reenvía al gateway. Solo arranca con --profile https.
+  caddy:
+    image: caddy:2
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - gateway
+    environment:
+      DOMINIO: ${DOMINIO:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_datos:/data
+      - caddy_config:/config
 
 volumes:
   datos:
+  caddy_datos:
+  caddy_config:

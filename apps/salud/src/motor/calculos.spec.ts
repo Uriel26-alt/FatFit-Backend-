@@ -135,6 +135,20 @@ describe('Resumen', () => {
       ritmo: { min: 0.4, max: 0.8 },
       consultaMedica: false,
       bajoImpacto: true,
+      metaDeProfesionista: false,
     });
+  });
+
+  it('la meta del profesionista sustituye a la calculada y recalcula déficit y macros', () => {
+    const r = resumen(ana, 1800);
+    expect(r.meta).toBe(1800);
+    expect(r.deficit).toBe(260);
+    expect(r.macros).toEqual({ proteina: 96, carbos: 219, grasa: 60 });
+    expect(r.metaDeProfesionista).toBe(true);
+  });
+
+  it('la meta del profesionista tampoco baja del mínimo seguro', () => {
+    expect(resumen(ana, 900).meta).toBe(MINIMO_SEGURO.mujer);
+    expect(resumen(con({ sexo: 'hombre' }), 1000).meta).toBe(MINIMO_SEGURO.hombre);
   });
 });

@@ -1,5 +1,5 @@
 import { Column, CreateDateColumn, Entity, PrimaryColumn, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
-import { numerico } from '@app/comun';
+import { cifrado, numerico } from '@app/comun';
 
 export type PlanId = 'basico' | 'fatiMax' | 'pro';
 export const PLANES: PlanId[] = ['basico', 'fatiMax', 'pro'];
@@ -35,7 +35,8 @@ export class Mensaje {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column('uuid') usuarioId: string;
   @Column('text') de: 'usuario' | 'fati';
-  @Column('text') texto: string;
+  /** La conversación habla de la salud del usuario: se guarda cifrada. */
+  @Column('text', { transformer: cifrado.texto }) texto: string;
   @Column('boolean') basadoEnCalculos: boolean;
   @Column('text') origen: 'usuario' | 'llm' | 'reglas' | 'sistema';
   @CreateDateColumn({ type: 'timestamptz' }) creadoEn: Date;
@@ -48,3 +49,6 @@ export class Configuracion {
   @Column('text') descripcion: string;
   @UpdateDateColumn({ type: 'timestamptz' }) actualizadoEn: Date;
 }
+
+/** Tablas y columnas cifradas de este servicio (ver cifrarPendientes en @app/comun). */
+export const CIFRADAS = [{ tabla: 'fati.mensajes', id: 'id', columnas: ['texto'] }];

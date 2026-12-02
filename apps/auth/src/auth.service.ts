@@ -3,7 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
-import { DataSource, IsNull, Repository } from 'typeorm';
+import { DataSource, In, IsNull, Repository } from 'typeorm';
 import { ClienteServicios, NombreServicio, UsuarioToken } from '@app/comun';
 import { AdministrarUsuarioDto, LoginDto, RegistroDto, SesionDto, UsuarioDto } from './auth.dto';
 import { Consentimiento, TipoToken, Token, Usuario } from './auth.entity';
@@ -12,7 +12,7 @@ const DIA = 24 * 60 * 60 * 1000;
 const VIDA_REFRESCO = 30 * DIA;
 const VIDA_RECUPERACION = 30 * 60 * 1000;
 /** Servicios que guardan datos del usuario y deben borrarlos al eliminar la cuenta. */
-const CON_DATOS: NombreServicio[] = ['salud', 'entrenamiento', 'nutricion', 'fati'];
+const CON_DATOS: NombreServicio[] = ['salud', 'entrenamiento', 'nutricion', 'fati', 'profesionistas'];
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const versionAviso = () => process.env.AVISO_VERSION ?? '2026-11';
@@ -125,6 +125,12 @@ export class AuthService {
     if (dto.rol !== undefined) u.rol = dto.rol;
     if (!u.activo) await this.cerrarSesion(id);
     return this.aDto(await this.usuarios.save(u));
+  }
+
+  /** Para otros microservicios: nombre y correo de las cuentas pedidas (ruta interna). */
+  async porIds(ids: string[]) {
+    if (!ids.length) return [];
+    return (await this.usuarios.findBy({ id: In(ids) })).map((u) => this.aDto(u));
   }
 
   // ---------- Internos ----------

@@ -93,3 +93,24 @@ function redactar(estado: EstadoDia, diferencia: number, mayor: { nombre: string
         : `Pasaste tu meta por ${diferencia} kcal.`;
   }
 }
+
+/**
+ * Resumen de varios días para el profesionista asignado: promedio de los días
+ * con registro, cuántos pasaron de la meta y el alimento que más calorías sumó.
+ */
+export function resumirDias(registros: { fecha: string; nombre: string; kcal: number }[], metaKcal: number | null) {
+  const porDia = new Map<string, number>();
+  const porAlimento = new Map<string, number>();
+  for (const r of registros) {
+    porDia.set(r.fecha, (porDia.get(r.fecha) ?? 0) + r.kcal);
+    porAlimento.set(r.nombre, (porAlimento.get(r.nombre) ?? 0) + r.kcal);
+  }
+  const dias = [...porDia.values()];
+  const mayor = [...porAlimento.entries()].sort((a, b) => b[1] - a[1])[0];
+  return {
+    diasConRegistro: dias.length,
+    promedioKcal: dias.length ? Math.round(dias.reduce((s, k) => s + k, 0) / dias.length) : 0,
+    diasConExceso: metaKcal === null ? 0 : dias.filter((k) => k > metaKcal * (1 + TOLERANCIA)).length,
+    mayorAporte: mayor?.[0] ?? null,
+  };
+}

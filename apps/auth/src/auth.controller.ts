@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { Publico, Roles, UsuarioActual } from '@app/comun';
+import { isUUID } from 'class-validator';
+import { ApiExcludeController, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Interno, Publico, Roles, UsuarioActual } from '@app/comun';
 import type { UsuarioToken } from '@app/comun';
 import {
   ActualizarCuentaDto,
@@ -119,5 +120,18 @@ export class UsuariosController {
   @ApiOperation({ summary: 'Activar/desactivar una cuenta o cambiar su rol (solo admin)' })
   administrar(@UsuarioActual() actor: UsuarioToken, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AdministrarUsuarioDto): Promise<UsuarioDto> {
     return this.auth.administrar(actor, id, dto);
+  }
+}
+
+/** Solo entre microservicios (cabecera x-clave-interna). */
+@ApiExcludeController()
+@Interno()
+@Controller('interno')
+export class InternoController {
+  constructor(private readonly auth: AuthService) {}
+
+  @Get('usuarios')
+  porIds(@Query('ids') ids = ''): Promise<UsuarioDto[]> {
+    return this.auth.porIds(ids.split(',').filter((id) => isUUID(id)).slice(0, 500));
   }
 }

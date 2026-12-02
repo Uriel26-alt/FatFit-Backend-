@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, PrimaryColumn, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import { cifrado } from '@app/comun';
 import type { Equipo, Parametros, TipoEjercicio } from './motor/rutinas';
 
 @Entity('ejercicios')
@@ -22,12 +23,13 @@ export class Ejercicio {
 export class Rutina {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column('uuid') usuarioId: string;
-  @Column('text') nombre: string;
+  // Nombre, nota y parámetros delatan condiciones de salud (rodilla, bajo impacto…): van cifrados.
+  @Column('text', { transformer: cifrado.texto }) nombre: string;
   @Column('smallint') minutos: number;
   @Column('text') equipo: string;
-  @Column('text') nota: string;
+  @Column('text', { transformer: cifrado.texto }) nota: string;
   @Column('smallint') sesionesSemana: number;
-  @Column('jsonb') parametros: Parametros;
+  @Column('text', { transformer: cifrado.json }) parametros: Parametros;
   @Column('boolean') activa: boolean;
   @CreateDateColumn({ type: 'timestamptz' }) creadoEn: Date;
 }
@@ -51,3 +53,6 @@ export class Sesion {
   @Column('boolean') completada: boolean;
   @UpdateDateColumn({ type: 'timestamptz' }) actualizadoEn: Date;
 }
+
+/** Tablas y columnas cifradas de este servicio (ver cifrarPendientes en @app/comun). */
+export const CIFRADAS = [{ tabla: 'entrenamiento.rutinas', id: 'id', columnas: ['nombre', 'nota', 'parametros'] }];

@@ -89,6 +89,12 @@ export class InternoController {
   constructor(private readonly svc: NutricionService) {}
 
   @Interno()
+  @Get('usuarios/:id/resumen-semana')
+  resumenSemana(@Param('id', ParseUUIDPipe) id: string, @Query('meta') meta?: string) {
+    return this.svc.resumenSemana(id, Number(meta) > 0 ? Number(meta) : null);
+  }
+
+  @Interno()
   @Delete('usuarios/:id')
   @HttpCode(204)
   async borrar(@Param('id', ParseUUIDPipe) id: string) {

@@ -1,4 +1,4 @@
-import { analizarDia, Consumo, Meta, sumar } from './analisis';
+import { analizarDia, Consumo, Meta, resumirDias, sumar } from './analisis';
 
 const meta: Meta = { kcal: 1650, minimoSeguro: 1200, macros: { proteina: 96, carbos: 193, grasa: 55 } };
 const c = (nombre: string, kcal: number, sustituto?: Consumo['sustituto']): Consumo => ({ nombre, kcal, p: 10, c: 20, g: 5, sustituto });
@@ -82,5 +82,35 @@ describe('analizarDia', () => {
   it('los mensajes no usan lenguaje de culpa ni castigo', () => {
     const casos = [[], [c('Ensalada', 600)], [c('Comida', 1600)], [c('Pizza', 2400)], [c('Refresco', 2400, { nombre: 'Agua', kcal: 0 })]];
     for (const caso of casos) expect(analizarDia(caso, meta).mensaje).not.toMatch(/culpa|castig|mal[oa]?\b|fall|verg|pecado|trampa|gord/i);
+  });
+});
+
+describe('Resumen de varios días (para el profesionista)', () => {
+  const registros = [
+    { fecha: '2026-11-30', nombre: 'Refresco de cola', kcal: 250 },
+    { fecha: '2026-11-30', nombre: 'Tacos', kcal: 1650 },
+    { fecha: '2026-12-01', nombre: 'Refresco de cola', kcal: 250 },
+    { fecha: '2026-12-01', nombre: 'Pollo', kcal: 1250 },
+    { fecha: '2026-12-01', nombre: 'Refresco de cola', kcal: 250 },
+  ];
+
+  it('promedia solo los días con registro', () => {
+    expect(resumirDias(registros, 1650).promedioKcal).toBe(1825);
+    expect(resumirDias(registros, 1650).diasConRegistro).toBe(2);
+  });
+
+  it('cuenta los días que pasaron de la meta con su tolerancia', () => {
+    expect(resumirDias(registros, 1650).diasConExceso).toBe(2);
+    expect(resumirDias(registros, 1800).diasConExceso).toBe(1);
+    expect(resumirDias(registros, null).diasConExceso).toBe(0);
+  });
+
+  it('el mayor aporte suma el mismo alimento de todos los días', () => {
+    expect(resumirDias(registros, 1650).mayorAporte).toBe('Tacos');
+    expect(resumirDias([...registros, { fecha: '2026-12-02', nombre: 'Refresco de cola', kcal: 1000 }], 1650).mayorAporte).toBe('Refresco de cola');
+  });
+
+  it('sin registros', () => {
+    expect(resumirDias([], 1650)).toEqual({ diasConRegistro: 0, promedioKcal: 0, diasConExceso: 0, mayorAporte: null });
   });
 });

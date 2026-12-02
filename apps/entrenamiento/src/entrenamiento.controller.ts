@@ -89,6 +89,12 @@ export class InternoController {
   constructor(private readonly svc: EntrenamientoService) {}
 
   @Interno()
+  @Get('usuarios/:id/resumen-semana')
+  resumenSemana(@Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.resumenSemana(id);
+  }
+
+  @Interno()
   @Delete('usuarios/:id')
   @HttpCode(204)
   async borrar(@Param('id', ParseUUIDPipe) id: string) {

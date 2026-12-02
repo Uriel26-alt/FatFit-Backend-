@@ -1,0 +1,16 @@
+# HTTPS para el gateway de FatFit (docker compose --profile https up -d).
+# Con un dominio real, Caddy pide y renueva el certificado de Let's Encrypt y
+# redirige HTTP a HTTPS. Con «localhost» usa un certificado propio, solo para probar.
+{$DOMINIO:localhost} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	# Documentos de verificación de hasta 5 MB.
+	request_body {
+		max_size 12MB
+	}
+	reverse_proxy gateway:3000
+}

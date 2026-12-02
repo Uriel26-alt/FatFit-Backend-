@@ -2,6 +2,7 @@
 # Base de datos de desarrollo de FatFit en Docker.
 #   bash db/db.sh levantar   crea/arranca el contenedor y, si la base está vacía, aplica esquema y semillas
 #   bash db/db.sh aplicar    BORRA todos los datos y vuelve a aplicar esquema y semillas
+#   bash db/db.sh migrar     actualiza una base con datos al esquema nuevo SIN borrar nada (db/migraciones/)
 #   bash db/db.sh psql       abre una consola SQL
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -20,6 +21,11 @@ case "${1:-levantar}" in
     if [ "$(sql -tAc "select count(*) from information_schema.schemata where schema_name='auth'")" = "0" ]; then aplicar; fi
     echo "PostgreSQL listo en localhost:5433 (base fatfit, usuario fatfit)." ;;
   aplicar) esperar; aplicar ;;
+  migrar)
+    esperar
+    if [ "$(sql -tAc "select count(*) from information_schema.schemata where schema_name='profesionistas'")" != "0" ]; then echo "La base ya está al día."; exit 0; fi
+    sql < migraciones/001_profesionistas_y_cifrado.sql
+    echo "Migración aplicada. Los datos se cifran solos al arrancar los servicios." ;;
   psql) docker exec -it "$NOMBRE" psql -U fatfit -d fatfit ;;
-  *) echo "Uso: bash db/db.sh [levantar|aplicar|psql]" >&2; exit 1 ;;
+  *) echo "Uso: bash db/db.sh [levantar|aplicar|migrar|psql]" >&2; exit 1 ;;
 esac

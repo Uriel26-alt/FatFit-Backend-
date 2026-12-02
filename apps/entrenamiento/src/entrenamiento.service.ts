@@ -1,9 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { ClienteServicios, diaSemana, hoy, lunesDe, sumarDias } from '@app/comun';
+import { cifrarPendientes, ClienteServicios, diaSemana, hoy, lunesDe, sumarDias } from '@app/comun';
 import { ActualizarEjercicioDto, CrearEjercicioDto } from './entrenamiento.dto';
-import { Ejercicio, Rutina, RutinaEjercicio, Sesion } from './entrenamiento.entity';
+import { CIFRADAS, Ejercicio, Rutina, RutinaEjercicio, Sesion } from './entrenamiento.entity';
 import { armarRutina, Parametros } from './motor/rutinas';
 
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -17,7 +17,7 @@ const canonico = (p: Parametros) => JSON.stringify([p.minutos, p.lugar, p.nivelA
 type FilaRutina = { diaSemana: number; id: string; nombre: string; dosis: string; icono: string };
 
 @Injectable()
-export class EntrenamientoService {
+export class EntrenamientoService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(Ejercicio) private readonly ejercicios: Repository<Ejercicio>,
     @InjectRepository(Rutina) private readonly rutinas: Repository<Rutina>,
@@ -25,6 +25,10 @@ export class EntrenamientoService {
     private readonly db: DataSource,
     private readonly servicios: ClienteServicios,
   ) {}
+
+  async onApplicationBootstrap() {
+    await cifrarPendientes(this.db, CIFRADAS);
+  }
 
   // ---------- Rutina ----------
 
@@ -179,6 +183,32 @@ export class EntrenamientoService {
     const rachaDias = inicio ? Math.round((Date.parse(fecha) - Date.parse(inicio)) / 86_400_000) + 1 : 0;
     const lunes = lunesDe(fecha);
     return { rachaDias, entrenosTotales: hechas.size, entrenosSemana: [...hechas].filter((f) => f >= lunes).length };
+  }
+
+  /**
+   * Rutina activa y sesiones de los últimos 7 días para el profesionista asignado (ruta interna).
+   * El servicio de profesionistas ya comprobó que el usuario autorizó sus rutinas.
+   */
+  async resumenSemana(usuarioId: string) {
+    const fecha = hoy();
+    const [ultima] = await this.db.query<{ en: Date }[]>(`SELECT max(actualizado_en) AS en FROM entrenamiento.sesiones_completadas WHERE usuario_id = $1`, [usuarioId]);
+    const rutina = await this.rutinas.findOneBy({ usuarioId, activa: true });
+    if (!rutina) return { rutina: null, ultimaActividad: ultima?.en ?? null };
+    const filas = await this.db.query<{ dia: number; nombre: string }[]>(
+      `SELECT re.dia_semana AS dia, e.nombre FROM entrenamiento.rutina_ejercicios re JOIN entrenamiento.ejercicios e ON e.id = re.ejercicio_id
+        WHERE re.rutina_id = $1 ORDER BY re.dia_semana, re.orden`,
+      [rutina.id],
+    );
+    const [{ n }] = await this.db.query<{ n: number }[]>(
+      `SELECT count(*)::int AS n FROM entrenamiento.sesiones_completadas WHERE usuario_id = $1 AND completada AND fecha > $2`,
+      [usuarioId, sumarDias(fecha, -7)],
+    );
+    // Siete días seguidos contienen cada día de la semana una vez: las programadas son los días con ejercicios.
+    const sesionesProgramadas = new Set(filas.map((f) => f.dia)).size;
+    return {
+      rutina: { nombre: rutina.nombre, sesionesCompletadas: Math.min(n, sesionesProgramadas), sesionesProgramadas, ejercicios: [...new Set(filas.map((f) => f.nombre))] },
+      ultimaActividad: ultima?.en ?? null,
+    };
   }
 
   // ---------- Catálogo ----------

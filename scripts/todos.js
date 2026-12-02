@@ -1,9 +1,9 @@
-// Arranca los seis microservicios compilados en un solo contenedor o máquina.
+// Arranca todos los microservicios compilados en un solo contenedor o máquina.
 // Si uno se cae, se detienen todos para que la plataforma reinicie el conjunto.
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 
-const SERVICIOS = ['auth', 'salud', 'entrenamiento', 'nutricion', 'fati', 'gateway'];
+const SERVICIOS = ['auth', 'salud', 'entrenamiento', 'nutricion', 'fati', 'profesionistas', 'gateway'];
 const hijos = SERVICIOS.map((nombre) => {
   const hijo = spawn(process.execPath, [path.join(__dirname, '..', 'dist', 'apps', nombre, 'main.js')], { stdio: 'inherit' });
   hijo.on('exit', (codigo) => {

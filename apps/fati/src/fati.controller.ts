@@ -111,6 +111,12 @@ export class InternoController {
   constructor(private readonly planes: PlanesService) {}
 
   @Interno()
+  @Get('usuarios/:id/plan')
+  plan(@Param('id', ParseUUIDPipe) id: string) {
+    return this.planes.planInterno(id);
+  }
+
+  @Interno()
   @Delete('usuarios/:id')
   @HttpCode(204)
   async borrar(@Param('id', ParseUUIDPipe) id: string) {

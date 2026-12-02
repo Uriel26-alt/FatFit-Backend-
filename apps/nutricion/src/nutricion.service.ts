@@ -1,10 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
-import { ClienteServicios, hoy, sumarDias } from '@app/comun';
-import { analizarDia, Consumo, Meta, sumar } from './motor/analisis';
+import { DataSource, MoreThan, Repository } from 'typeorm';
+import { cifrarPendientes, ClienteServicios, hoy, sumarDias } from '@app/comun';
+import { analizarDia, Consumo, Meta, resumirDias, sumar } from './motor/analisis';
 import { ActualizarAlimentoDto, CrearAlimentoDto, RegistrarComidaDto } from './nutricion.dto';
-import { Alimento, RegistroComida, TiempoComida, TIEMPOS } from './nutricion.entity';
+import { Alimento, CIFRADAS, RegistroComida, TiempoComida, TIEMPOS } from './nutricion.entity';
 
 type ResumenSalud = { calculo: { meta: number; minimoSeguro: number; macros: Meta['macros'] } | null };
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -12,7 +12,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 const textoPorcion = (cantidad: number, porcion: string) => (cantidad === 1 ? porcion : `${cantidad} × ${porcion}`);
 
 @Injectable()
-export class NutricionService {
+export class NutricionService implements OnApplicationBootstrap {
   private readonly log = new Logger('Nutrición');
 
   constructor(
@@ -21,6 +21,10 @@ export class NutricionService {
     private readonly db: DataSource,
     private readonly servicios: ClienteServicios,
   ) {}
+
+  async onApplicationBootstrap() {
+    await cifrarPendientes(this.db, CIFRADAS);
+  }
 
   private aDto(a: Alimento) {
     return {
@@ -185,30 +189,42 @@ export class NutricionService {
     const fecha = this.validarFecha(fechaPedida ?? sumarDias(hoy(), -1));
     const calculo = await this.meta(token);
     if (!calculo) throw new ConflictException('Completa tu perfil para tener una meta con la cual comparar.');
-    const filas: (Consumo & { sustitutoNombre: string | null; sustitutoKcal: string | null })[] = await this.db.query(
-      `SELECT r.nombre, r.kcal::float AS kcal, r.proteina_g::float AS p, r.carbos_g::float AS c, r.grasa_g::float AS g,
-              s.nombre AS "sustitutoNombre", (s.kcal * r.cantidad)::float AS "sustitutoKcal"
-         FROM nutricion.registros_comida r
-         LEFT JOIN nutricion.alimentos a ON a.id = r.alimento_id
-         LEFT JOIN nutricion.alimentos s ON s.id = a.sustituto_id AND s.activo
-        WHERE r.usuario_id = $1 AND r.fecha = $2`,
-      [usuarioId, fecha],
-    );
-    const consumos: Consumo[] = filas.map(({ sustitutoNombre, sustitutoKcal, ...c }) => ({
-      ...c,
-      sustituto: sustitutoNombre ? { nombre: sustitutoNombre, kcal: Number(sustitutoKcal) } : null,
-    }));
+    // Los registros están cifrados, así que se leen descifrados y el sustituto se busca aparte en el catálogo.
+    const registros = await this.registros.findBy({ usuarioId, fecha });
+    const ids = [...new Set(registros.map((r) => r.alimentoId).filter((id): id is string => !!id))];
+    const sustitutos: { id: string; nombre: string; kcal: number }[] = ids.length
+      ? await this.db.query(
+          `SELECT a.id, s.nombre, s.kcal::float AS kcal FROM nutricion.alimentos a
+             JOIN nutricion.alimentos s ON s.id = a.sustituto_id AND s.activo
+            WHERE a.id = ANY($1::uuid[])`,
+          [ids],
+        )
+      : [];
+    const consumos: Consumo[] = registros.map((r) => {
+      const s = sustitutos.find((x) => x.id === r.alimentoId);
+      return { nombre: r.nombre, kcal: r.kcal, p: r.proteinaG, c: r.carbosG, g: r.grasaG, sustituto: s ? { nombre: s.nombre, kcal: s.kcal * r.cantidad } : null };
+    });
     return { fecha, ...analizarDia(consumos, { kcal: calculo.meta, minimoSeguro: calculo.minimoSeguro, macros: calculo.macros }, fecha === hoy()) };
   }
 
   /** Días con registro en los últimos 30, para medir constancia. */
   async diasRegistrados(usuarioId: string) {
-    const filas: { fecha: string; kcal: number }[] = await this.db.query(
-      `SELECT fecha::text, round(sum(kcal))::int AS kcal FROM nutricion.registros_comida
-        WHERE usuario_id = $1 AND fecha > $2 GROUP BY fecha ORDER BY fecha`,
-      [usuarioId, sumarDias(hoy(), -30)],
-    );
-    return filas;
+    const registros = await this.registros.find({ where: { usuarioId, fecha: MoreThan(sumarDias(hoy(), -30)) }, select: { fecha: true, kcal: true } });
+    const porDia = new Map<string, number>();
+    for (const r of registros) porDia.set(r.fecha, (porDia.get(r.fecha) ?? 0) + r.kcal);
+    return [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([fecha, kcal]) => ({ fecha, kcal: Math.round(kcal) }));
+  }
+
+  /**
+   * Resumen de los últimos 7 días para el profesionista asignado (ruta interna).
+   * El servicio de profesionistas ya comprobó que el usuario autorizó sus comidas.
+   */
+  async resumenSemana(usuarioId: string, metaKcal: number | null) {
+    const [registros, ultimo] = await Promise.all([
+      this.registros.find({ where: { usuarioId, fecha: MoreThan(sumarDias(hoy(), -7)) }, select: { fecha: true, nombre: true, kcal: true } }),
+      this.registros.findOne({ where: { usuarioId }, order: { creadoEn: 'DESC' }, select: { id: true, creadoEn: true } }),
+    ]);
+    return { ...resumirDias(registros, metaKcal), ultimaActividad: ultimo?.creadoEn ?? null };
   }
 
   async borrarTodo(usuarioId: string) {

@@ -1,20 +1,24 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { hoy, inicioSiguientePeriodo, periodoDe } from '@app/comun';
+import { cifrarPendientes, hoy, inicioSiguientePeriodo, periodoDe } from '@app/comun';
 import { ActualizarPlanDto } from './fati.dto';
-import { Configuracion, Plan, PlanId, Suscripcion } from './fati.entity';
+import { CIFRADAS, Configuracion, Plan, PlanId, Suscripcion } from './fati.entity';
 
 export type Cuota = { plan: PlanId; usadas: number; limite: number; restantes: number; renuevaEl: string };
 
 @Injectable()
-export class PlanesService {
+export class PlanesService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(Plan) private readonly planes: Repository<Plan>,
     @InjectRepository(Suscripcion) private readonly suscripciones: Repository<Suscripcion>,
     @InjectRepository(Configuracion) private readonly config: Repository<Configuracion>,
     private readonly db: DataSource,
   ) {}
+
+  async onApplicationBootstrap() {
+    await cifrarPendientes(this.db, CIFRADAS);
+  }
 
   private aDto(p: Plan) {
     return { id: p.id, nombre: p.nombre, precioMensual: p.precioMensual, moneda: p.moneda, cuotaFati: p.cuotaFati, resumen: p.resumen, beneficios: p.beneficios, incluyeProfesionista: p.incluyeProfesionista };
@@ -36,6 +40,12 @@ export class PlanesService {
     const s = await this.suscripciones.findOneBy({ usuarioId, estado: 'activa' });
     const plan = await this.planes.findOneByOrFail({ id: s?.planId ?? 'basico' });
     return { plan, desde: s?.inicio ?? null };
+  }
+
+  /** Para el servicio de profesionistas: el seguimiento profesional solo existe en planes que lo incluyen. */
+  async planInterno(usuarioId: string) {
+    const { plan, desde } = await this.planDe(usuarioId);
+    return { plan: plan.id, incluyeProfesionista: plan.incluyeProfesionista, desde };
   }
 
   async suscripcion(usuarioId: string) {

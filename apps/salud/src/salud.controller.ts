@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiExcludeController, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Interno, UsuarioActual } from '@app/comun';
 import type { UsuarioToken } from '@app/comun';
 import { resumen } from './motor/calculos';
-import { ActualizarPerfilDto, RegistrarPesoDto, SimularCalculoDto } from './salud.dto';
+import { ActualizarPerfilDto, AjustarMetaDto, RecomendarDto, RegistrarPesoDto, SimularCalculoDto } from './salud.dto';
 import { SaludService } from './salud.service';
 
 @Controller()
@@ -70,19 +70,40 @@ export class SaludController {
 
   @ApiTags('Seguimiento')
   @Get('recomendaciones')
-  @ApiOperation({ summary: 'Mis recomendaciones vigentes', description: 'Incluye la de consulta médica cuando el perfil declara embarazo, cardiopatía, diabetes o un IMC extremo.' })
+  @ApiOperation({ summary: 'Mis recomendaciones vigentes', description: 'Primero las de mi profesionista (con su firma). Incluye la de consulta médica cuando el perfil declara embarazo, cardiopatía, diabetes o un IMC extremo.' })
   recomendaciones(@UsuarioActual() u: UsuarioToken) {
     return this.salud.listarRecomendaciones(u.id);
   }
 }
 
+/** Solo entre microservicios (cabecera x-clave-interna). Quien llama ya validó asignación y permisos. */
 @ApiExcludeController()
-@Controller('interno')
+@Interno()
+@Controller('interno/usuarios/:id')
 export class InternoController {
   constructor(private readonly salud: SaludService) {}
 
-  @Interno()
-  @Delete('usuarios/:id')
+  @Get('resumen')
+  resumen(@Param('id', ParseUUIDPipe) id: string) {
+    return this.salud.resumenInterno(id);
+  }
+
+  @Put('meta')
+  ajustarMeta(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AjustarMetaDto) {
+    return this.salud.ajustarMeta(id, dto.meta, dto.profesionistaId);
+  }
+
+  @Get('recomendaciones')
+  recomendaciones(@Param('id', ParseUUIDPipe) id: string, @Query('autorId', ParseUUIDPipe) autorId: string) {
+    return this.salud.recomendacionesDe(id, autorId);
+  }
+
+  @Post('recomendaciones')
+  recomendar(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RecomendarDto) {
+    return this.salud.recomendar(id, dto);
+  }
+
+  @Delete()
   @HttpCode(204)
   async borrar(@Param('id', ParseUUIDPipe) id: string) {
     await this.salud.borrarTodo(id);
